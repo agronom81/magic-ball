@@ -1,12 +1,17 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { messages, resolveLocale, type Locale } from "./locale";
 
 import { answerText, classifyQuestion } from "./answers";
 import { Ball2D } from "./ball-2d";
 import { initialSession, transition } from "./session";
 
+import { createShakeDetector, needsMotionPermission, requestMotionPermission } from "./motion";
+import { speechLanguage, startVoice, supportsVoice, type VoiceSession } from "./voice";
+import { Waveform } from "./waveform";
+
+const noSubscription = () => () => {};
 const motionQuery = "(prefers-reduced-motion: reduce)";
 
 function subscribeReducedMotion(update: () => void) {
@@ -49,6 +54,50 @@ export function BallApp() {
     subscribeReducedMotion, () => matchMedia(motionQuery).matches, () => false,
   );
 
+  const hasVoice = useSyncExternalStore(noSubscription, supportsVoice, () => false);
+  const motionRequiresPermission = useSyncExternalStore(noSubscription, needsMotionPermission, () => false);
+  const [motionPermission, setMotionPermission] = useState<"pending" | "granted" | "denied" | "unavailable">();
+  const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
+  const [voiceError, setVoiceError] = useState<"denied" | "error">();
+  const activeVoice = useRef<{ session?: VoiceSession } | null>(null);
+  const vibratedRoll = useRef(0);
+
+  const shake = useCallback(() => {
+    dispatch({ type: "shake", random: Math.random() });
+  }, []);
+
+  const stopVoice = useCallback(() => {
+    activeVoice.current?.session?.abort();
+  }, []);
+
+  useEffect(() => {
+    function onVisibility() {
+      if (document.visibilityState === "hidden") stopVoice();
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", stopVoice);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", stopVoice);
+      const voice = activeVoice.current;
+      activeVoice.current = null;
+      voice?.session?.abort();
+    };
+  }, [stopVoice]);
+
+  useEffect(() => {
+    if (phase !== "ready" || (motionRequiresPermission && motionPermission !== "granted")) return;
+    const onMotion = createShakeDetector(shake);
+    window.addEventListener("devicemotion", onMotion);
+    return () => window.removeEventListener("devicemotion", onMotion);
+  }, [phase, motionRequiresPermission, motionPermission, shake]);
+
+  useEffect(() => {
+    if (rollId === 0 || (phase !== "rolling" && phase !== "revealed") || vibratedRoll.current === rollId) return;
+    vibratedRoll.current = rollId;
+    navigator.vibrate?.(answer === "easter-egg" ? [100, 80, 250] : 80);
+  }, [phase, rollId, answer]);
+
   useEffect(() => {
     if (phase !== "rolling") return;
     const timer = window.setTimeout(() => dispatch({ type: "reveal", rollId }), reducedMotion ? 0 : 680);
@@ -60,12 +109,48 @@ export function BallApp() {
   }, [locale]);
 
   function changeLocale(next: Locale) {
+    if (next !== locale) {
+      stopVoice();
+      setVoiceError(undefined);
+    }
     setManualLocale(next);
     try {
       localStorage.setItem(localeKey, next);
     } catch {
       // The selection still applies to the current page.
     }
+  }
+
+  function beginVoice() {
+    if (activeVoice.current) return;
+    const current: { session?: VoiceSession } = {};
+    activeVoice.current = current;
+    setVoiceError(undefined);
+    dispatch({ type: "voice-start" });
+    current.session = startVoice(speechLanguage(locale), {
+      onPartial(text) {
+        if (activeVoice.current === current) dispatch({ type: "voice-partial", text });
+      },
+      onFinal(text) {
+        if (activeVoice.current === current) dispatch({ type: "voice-final", text });
+      },
+      onAnalyser(node) {
+        if (activeVoice.current === current) setAnalyser(node);
+      },
+      onEnd(reason) {
+        if (activeVoice.current !== current) return;
+        activeVoice.current = null;
+        setAnalyser(null);
+        if (reason === "denied") setVoiceError("denied");
+        if (reason === "error" || reason === "unavailable") setVoiceError("error");
+        dispatch({ type: "voice-end" });
+      },
+    });
+  }
+
+  async function enableMotion() {
+    setMotionPermission("pending");
+    setMotionPermission(await requestMotionPermission());
   }
 
   return (
@@ -91,18 +176,41 @@ export function BallApp() {
           <label htmlFor="question">{copy.question}</label>
           <input id="question" ref={questionInput} value={question} autoComplete="off"
             readOnly={phase === "rolling" || phase === "revealed"}
-            onChange={(event) => dispatch({ type: "edit", text: event.target.value })} />
+            onChange={(event) => {
+              stopVoice();
+              setVoiceError(undefined);
+              dispatch({ type: "edit", text: event.target.value });
+            }} />
           <div className="ball-actions">
             <button type="submit" disabled={phase !== "idle" || classifyQuestion(question) === "empty"}>
               {copy.ask}
             </button>
             <button type="button" className="primary-action" disabled={phase !== "ready"}
-              onClick={() => dispatch({ type: "shake", random: Math.random() })}>
+              onClick={shake}>
               {copy.shake}
             </button>
+            {hasVoice && (phase === "idle" || phase === "ready" || phase === "listening") &&
+              (phase === "listening" ? (
+                <button type="button" onClick={stopVoice}>{copy.cancel}</button>
+              ) : (
+                <button type="button" onClick={beginVoice} aria-describedby="mic-hint">{copy.speak}</button>
+              ))}
+            {phase === "ready" && motionRequiresPermission &&
+              (motionPermission === undefined || motionPermission === "pending") && (
+                <button type="button" disabled={motionPermission === "pending"} onClick={enableMotion}>
+                  {copy.enableMotion}
+                </button>
+              )}
           </div>
         </form>
+        {hasVoice && (phase === "idle" || phase === "ready" || phase === "listening") && (
+          <p className="ball-hint" id="mic-hint">{copy.micHint}</p>
+        )}
+        {phase === "listening" && analyser && <Waveform analyser={analyser} />}
+        {phase === "ready" && motionPermission === "denied" && <p className="ball-hint">{copy.motionDenied}</p>}
         <p className="ball-status" role="status" aria-atomic="true">
+          {phase === "idle" && voiceError && (voiceError === "denied" ? copy.micDenied : copy.micError)}
+          {phase === "listening" && copy.listening}
           {phase === "ready" && copy.ready}
           {phase === "rolling" && copy.rolling}
           {phase === "revealed" && text}
