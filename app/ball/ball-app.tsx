@@ -10,6 +10,7 @@ import { initialSession, transition } from "./session";
 import { createShakeDetector, needsMotionPermission, requestMotionPermission } from "./motion";
 import { speechLanguage, startVoice, supportsVoice, type VoiceSession } from "./voice";
 import { Waveform } from "./waveform";
+import { registerWorker } from "./register-worker";
 
 const noSubscription = () => () => {};
 const motionQuery = "(prefers-reduced-motion: reduce)";
@@ -42,6 +43,10 @@ function subscribeLocale(update: () => void) {
 }
 
 export function BallApp() {
+  useEffect(() => {
+    void registerWorker(process.env.NEXT_PUBLIC_BASE_PATH ?? "");
+  }, []);
+
   const browserLocale = useSyncExternalStore(subscribeLocale, readBrowserLocale, () => "en" as const);
   const [manualLocale, setManualLocale] = useState<Locale>();
   const locale = manualLocale ?? browserLocale;
