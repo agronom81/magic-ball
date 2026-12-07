@@ -13,7 +13,7 @@ export default defineConfig({
     ? [{ name: "pwa", testMatch: "pwa.spec.ts", use: { baseURL: staticOrigin + basePath + "/" } }]
     : [{ name: "dev", testIgnore: "pwa.spec.ts", use: { baseURL: devOrigin } }],
   webServer: pwa ? {
-    command: "pnpm build && node scripts/serve-export.mjs",
+    command: "pnpm build && pnpm start",
     url: staticOrigin + basePath + "/",
     env: { NEXT_PUBLIC_BASE_PATH: basePath },
     timeout: 90_000,

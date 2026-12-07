@@ -12,11 +12,12 @@ test("classifies both languages in precedence order", () => {
     ],
     open: [
       "Що мені робити?", "Кава або чай?", "Чи піти, чи залишитися?",
-      "Ти прийдеш чи ні?", "What should I do?", "Coffee or tea?",
+      "Ти прийдеш чи ні?", "Кава чи чай?", "Підеш пішки чи поїдеш автобусом?",
+      "Котрий автобус іде до центру?", "Кого запросити?", "Чим допомогти?", "What should I do?", "Coffee or tea?",
     ],
     standard: [
-      "Траса 600", "Interstate 600", "мікротраса 60", "Піде дощ",
-      "Чи знаєш ти, де вихід?", "Do you know where the exit is?",
+      "Траса 600", "Interstate 600", "мікротраса 60", "Піде дощ", "Чи піде дощ?",
+      "Чи знаєш ти, де вихід?", "Ти знаєш, чи він прийде?", "Do you know where the exit is?",
     ],
   };
   for (const [kind, questions] of Object.entries(cases)) {

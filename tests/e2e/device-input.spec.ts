@@ -137,3 +137,18 @@ test("accepts one roll when motion and the button fire together", async ({ page 
   await expect(page.getByRole("status")).toHaveText("Without a doubt");
   await expect(page.locator("html")).toHaveAttribute("data-haptic-count", "1");
 });
+
+test("cancels a transcript when browser locale changes", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Speak your question" }).click();
+  await transcript(page, "Will it", false);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "languages", { value: ["uk-UA"] });
+    window.dispatchEvent(new Event("languagechange"));
+  });
+  await expect(page.locator("html")).toHaveAttribute("lang", "uk");
+  await transcript(page, "Late result", true);
+  await expect(page.getByRole("textbox")).toHaveValue("Will it");
+  await expect(page.getByRole("button", { name: "Струсити", exact: true })).toBeDisabled();
+  await expect(page.locator("html")).toHaveAttribute("data-speech-aborts", "1");
+});

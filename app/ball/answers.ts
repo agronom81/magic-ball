@@ -37,9 +37,14 @@ export function classifyQuestion(text: string): QuestionKind {
     return "easter-egg";
   }
 
-  const openStart = /^(?:що|хто|де|куди|звідки|коли|як|чому|навіщо|скільки|котр[аиійе]|як(?:ий|а|е|і|ого|ому|ою|у|их|ими)|wh(?:at|en|ere|y|o|om|ose|ich)(?:s|re|d|ll|ve)?|how(?:s|d|ll)?)(?: |$)/u;
-  const alternatives = / (?:or|або) |(?:^| )чи .+ чи | чи ні$/u;
-  return openStart.test(normalized) || alternatives.test(normalized) ? "open" : "standard";
+  const openStart = /^(?:що|чого|чим|хто|кого|кому|ким|де|куди|звідки|коли|як|чому|навіщо|скільки|наскільки|чий|чия|чиє|чиї|котр(?:ий|а|е|і|ого|ому|у|им|ою|их|ими)|як(?:ий|а|е|і|ого|ому|ою|у|их|ими)|wh(?:at|en|ere|y|o|om|ose|ich)(?:s|re|d|ll|ve)?|how(?:s|d|ll)?)(?: |$)/u;
+  if (openStart.test(normalized) || / (?:or|або) | чи ні$/u.test(normalized)) return "open";
+
+  const option = normalized.indexOf(" чи ");
+  const beforeChoice = option < 0 ? "" : normalized.slice(0, option);
+  const introducesEmbeddedQuestion =
+    /(?:^| )(?:зна(?:ти|ю|єш|є|ємо|єте|ють)|відомо|памята(?:ю|єш|є|ємо|єте|ють)|скаж(?:и|іть|еш|ете)|підкаж(?:и|іть|еш|ете)|зясу(?:й|йте)|перевір(?:те|иш)|запита(?:й|йте|єш))(?: |$)/u;
+  return option >= 0 && !introducesEmbeddedQuestion.test(beforeChoice) ? "open" : "standard";
 }
 
 export function chooseAnswer(kind: Exclude<QuestionKind, "empty">, random: () => number): AnswerId {

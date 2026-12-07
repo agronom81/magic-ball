@@ -64,7 +64,7 @@ export function BallApp() {
   const [motionPermission, setMotionPermission] = useState<"pending" | "granted" | "denied" | "unavailable">();
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const [voiceError, setVoiceError] = useState<"denied" | "error">();
-  const activeVoice = useRef<{ session?: VoiceSession } | null>(null);
+  const activeVoice = useRef<{ locale: Locale; session?: VoiceSession } | null>(null);
   const vibratedRoll = useRef(0);
 
   const shake = useCallback(() => {
@@ -74,6 +74,11 @@ export function BallApp() {
   const stopVoice = useCallback(() => {
     activeVoice.current?.session?.abort();
   }, []);
+
+  useEffect(() => {
+    if (activeVoice.current && activeVoice.current.locale !== locale) stopVoice();
+    document.documentElement.lang = locale;
+  }, [locale, stopVoice]);
 
   useEffect(() => {
     function onVisibility() {
@@ -105,10 +110,6 @@ export function BallApp() {
 
   const reveal = useCallback((id: number) => dispatch({ type: "reveal", rollId: id }), []);
 
-  useEffect(() => {
-    document.documentElement.lang = locale;
-  }, [locale]);
-
   function changeLocale(next: Locale) {
     if (next !== locale) {
       stopVoice();
@@ -124,7 +125,7 @@ export function BallApp() {
 
   function beginVoice() {
     if (activeVoice.current) return;
-    const current: { session?: VoiceSession } = {};
+    const current: { locale: Locale; session?: VoiceSession } = { locale };
     activeVoice.current = current;
     setVoiceError(undefined);
     dispatch({ type: "voice-start" });

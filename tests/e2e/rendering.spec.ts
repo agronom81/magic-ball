@@ -66,3 +66,45 @@ test("reveals without animation with reduced motion", async ({ page }) => {
   await page.clock.runFor(40);
   await expect(page.getByRole("status")).toHaveText("Without a doubt");
 });
+
+test("fits Ukrainian answer text inside the fallback triangle on phones", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await disableWebGL(page);
+  await page.goto("/");
+  await page.getByRole("combobox").selectOption("uk");
+  for (const { width, random, text } of [
+    { width: 320, random: .47, text: "Знаки вказують на «Так»" },
+    { width: 390, random: .67, text: "Зараз неможливо передбачити" },
+    { width: 320, random: .52, text: "Відповідь туманна, спробуй ще раз" },
+  ]) {
+    await page.setViewportSize({ width, height: 740 });
+    const input = page.getByRole("textbox");
+    await input.fill("Піде дощ?");
+    await input.press("Enter");
+    await page.getByRole("button", { name: "Струсити", exact: true }).evaluate(
+      (button: HTMLButtonElement, value) => {
+        const random = Math.random;
+        Math.random = () => value;
+        try {
+          button.click();
+        } finally {
+          Math.random = random;
+        }
+      }, random);
+    await expect(page.getByRole("status")).toHaveText(text);
+    const clipping = await page.locator(".ball-2d-face span").evaluate((label) => {
+      const triangle = label.parentElement!.getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(label);
+      return Math.max(...Array.from(text.getClientRects(), (line) => {
+        const lineCenter = line.left + line.width / 2;
+        const triangleCenter = triangle.left + triangle.width / 2;
+        const glyphHeight = line.top + line.height * .45 - triangle.top;
+        const halfWidth = triangle.width * glyphHeight / triangle.height / 2;
+        return Math.abs(lineCenter - triangleCenter) + line.width / 2 - halfWidth;
+      }));
+    });
+    expect(clipping).toBeLessThanOrEqual(0);
+    await page.getByRole("button", { name: "Нове питання" }).click();
+  }
+});

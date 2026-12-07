@@ -4,7 +4,7 @@ const scope = new URL(self.registration.scope);
 const prefix = "ball60:" + scope.pathname + ":";
 const cacheName = prefix + build.version;
 const documentURL = new URL("index.html", scope).href;
-const assets = new Set(build.files.map(({ path }) => new URL(path, scope).href));
+const revisions = new Map(build.files.map(({ path, revision }) => [new URL(path, scope).href, revision]));
 
 async function verify(response, revision) {
   if (!response.ok) throw new Error("Precache request failed: " + response.url);
@@ -49,11 +49,22 @@ self.addEventListener("fetch", (event) => {
   url.search = "";
   const entry = request.mode === "navigate" && url.pathname === scope.pathname;
   const key = entry ? documentURL : url.href;
-  if (!entry && !assets.has(key)) return;
+  const revision = revisions.get(key);
+  if (!revision) return;
 
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
-    // Avoid mixing revisions even if browser storage has been cleared.
-    return await cache.match(key) ?? Response.error();
+    const cached = await cache.match(key);
+    if (cached) return cached;
+
+    // Recover evicted entries only when they still belong to this snapshot.
+    try {
+      const response = await fetch(key, { cache: "reload", redirect: "error" });
+      await verify(response, revision);
+      await cache.put(key, response.clone()).catch(() => {});
+      return response;
+    } catch {
+      return Response.error();
+    }
   })());
 });

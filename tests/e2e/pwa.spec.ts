@@ -127,6 +127,25 @@ test("keeps build A if build B cannot precache", async ({ context, page, baseURL
       expect(await page.evaluate(async (path) => (await (await fetch(path)).arrayBuffer()).byteLength,
         scope + relativeIcon)).toBe(iconA.length);
       await context.setOffline(false);
+      if (fault === "mismatch") {
+        const recoveredWrongBytes = await page.evaluate(async (path) => {
+          const name = (await caches.keys()).find((name) => name.startsWith("ball60:"));
+          const cache = await caches.open(name!);
+          const url = new URL(path, location.href).href;
+          const original = await cache.match(url);
+          if (!original) throw new Error("The working snapshot has no icon");
+          await cache.delete(url);
+          try {
+            await fetch(url);
+            return true;
+          } catch {
+            return false;
+          } finally {
+            await cache.put(url, original);
+          }
+        }, scope + relativeIcon);
+        expect(recoveredWrongBytes).toBe(false);
+      }
     }
 
     failure = "none";
@@ -152,4 +171,18 @@ test("keeps build A if build B cannot precache", async ({ context, page, baseURL
     await new Promise<void>((done) => server.close(() => done()));
     await rm(buildB, { recursive: true, force: true });
   }
+});
+
+test("restores a cleared snapshot online without losing offline access", async ({ context, page }) => {
+  await page.goto("./");
+  await waitForControl(page);
+  await page.evaluate(async () => {
+    const snapshot = (await caches.keys()).find((name) => name.startsWith("ball60:"));
+    if (!snapshot || !(await caches.delete(snapshot))) throw new Error("The active snapshot was not cleared");
+  });
+  await page.reload();
+  await answerOffline(page);
+  await context.setOffline(true);
+  await page.reload();
+  await answerOffline(page);
 });

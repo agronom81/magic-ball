@@ -142,7 +142,7 @@ body {
 
 .ball-2d-face span {
   position: absolute;
-  inset: 50% 14% 8%;
+  inset: 55% 23% 6%;
   display: grid;
   place-content: center;
   text-align: center;
