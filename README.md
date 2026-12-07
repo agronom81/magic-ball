@@ -1,36 +1,59 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Куля 60 / Ball 60
 
-## Getting Started
+Двомовна Куля 60 відповідає на запитання після фізичного струшування телефона або натискання кнопки. Мову можна змінити в меню. Письмове питання треба підтвердити клавішею Enter або кнопкою «Поставити питання». Після фінального розпізнавання голосу одразу з’являється «Можна струшувати».
 
-First, run the development server:
+## Локальний запуск
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
+Потрібні Node.js 24 і pnpm 10.33.3.
+
+```sh
+pnpm install --frozen-lockfile
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Сторінка розробки відкривається на `http://localhost:3000/`. Service worker реєструється у продакшн-збірці.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Статична збірка
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```sh
+pnpm build
+node scripts/serve-export.mjs
+```
 
-## Learn More
+Артефакти збірки лежать в `out/`. Локальна перевірка продакшн-збірки доступна на `http://127.0.0.1:3101/`. Для збірки та запуску під підшляхом задайте його обом командам.
 
-To learn more about Next.js, take a look at the following resources:
+```sh
+NEXT_PUBLIC_BASE_PATH=/magic-ball pnpm build
+NEXT_PUBLIC_BASE_PATH=/magic-ball node scripts/serve-export.mjs
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+У цьому разі стартова сторінка відкривається на `http://127.0.0.1:3101/magic-ball/`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Тести
 
-## Deploy on Vercel
+```sh
+pnpm exec playwright install chromium
+pnpm lint
+pnpm test
+pnpm test:e2e
+pnpm test:e2e:pwa
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+`test:e2e` використовує dev-сервер на порту 3100. `test:e2e:pwa` збирає застосунок із підшляхом `/magic-ball` і використовує порт 3101. Команда `BALL60_PWA_BASE_PATH='' pnpm test:e2e:pwa` перевіряє також кореневий шлях.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Приймання на пристроях
+
+На Safari iPhone і Chrome Android відкрийте сторінку за HTTPS.
+
+1. Натисніть «Сказати вголос» і дозвольте доступ до мікрофона. Промовте питання українською. Перевірте проміжний текст, хвилю за доступної амплітуди та «Можна струшувати» після фінального результату. Перемкніть мову на англійську та повторіть.
+2. Дозвольте доступ до руху, якщо браузер його запитує. Фізично струсіть телефон один раз і перевірте відповідь. Повторіть із відмовою в доступі до руху й окремо до мікрофона. Текстове введення і кнопка «Струсити» мають лишатися доступними.
+3. Дочекайтеся активації service worker. Встановіть застосунок на початковий екран засобами браузера. Закрийте його, вимкніть мережу, знову відкрийте й отримайте відповідь на нове текстове питання.
+4. На десктопі увімкніть зменшення руху й пройдіть сценарій клавішами Tab та Enter. Перевірте, що відповідь з’являється без повної анімації, а «Нове питання» повертає фокус у поле.
+
+Голосове розпізнавання залежить від браузера й може потребувати мережі. Застосунок зберігає ручний вибір мови. Введені питання й аудіо не зберігаються.
+
+Під час реалізації Chromium пройшов автоматичні текстові, голосові й сенсорні сценарії, перевірки WebGL і 2D та офлайн-оновлення з кореня й підшляху. Голос і рух у тестах відтворюються синтетично. Приймання на фізичних iPhone та Android і перевірка на опублікованій HTTPS-адресі залишаються відкритими.
+
+## GitHub Pages
+
+У налаштуваннях репозиторію для Pages виберіть джерело **GitHub Actions**. Workflow збирає статичний сайт для підшляху, отриманого від Pages, і публікує `out/` після змін у гілці `main`. [Документація GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
