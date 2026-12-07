@@ -48,3 +48,185 @@ body {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
+
+.ball-stage {
+  width: min(100%, clamp(14rem, 61vw, 23rem));
+  margin: clamp(1.75rem, 5vw, 3rem) auto;
+  aspect-ratio: 1;
+  position: relative;
+}
+
+.ball-2d {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid #77769b65;
+  background:
+    radial-gradient(ellipse at 30% 15%, #676985 0%, transparent 36%),
+    radial-gradient(ellipse at 45% 20%, #34354d 0%, #121222 54%, #05050c 84%);
+  box-shadow: 0 28px 50px -22px #020207, inset -6px -8px 18px #05050c;
+  --lens-core: #25237e;
+  --lens-depth: #080a23;
+  --face: #5e60d4;
+  --face-fill: #302c8b;
+  --face-ink: #f1efff;
+}
+
+.ball-2d[data-theme="easter-egg"] {
+  --lens-core: #1c7452;
+  --lens-depth: #041f19;
+  --face: #f2cb75;
+  --face-fill: #245a42;
+  --face-ink: #fff2c1;
+}
+
+.ball-2d-number {
+  position: absolute;
+  top: 7%;
+  right: 26%;
+  display: grid;
+  place-items: center;
+  width: 12%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #e7e4f4;
+  color: #171528;
+  font-weight: 850;
+  font-size: clamp(.875rem, 4vw, 1.5rem);
+  transform: rotate(15deg);
+}
+
+.ball-2d-lens {
+  width: 68%;
+  aspect-ratio: 1;
+  position: relative;
+  display: grid;
+  place-items: center;
+  border: 4px solid #1a1b33;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 42%, var(--lens-core), var(--lens-depth) 74%);
+  box-shadow: 0 0 0 1px #8b89a56b, inset 0 0 20px #060616;
+}
+
+.ball-2d-face {
+  width: 71%;
+  aspect-ratio: 1.12;
+  margin-top: -5%;
+  position: relative;
+  clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
+  background: var(--face);
+  opacity: .38;
+  transform: scale(.82) rotate(-14deg);
+  transition: transform .25s, opacity .25s;
+}
+
+.ball-2d-face-fill {
+  position: absolute;
+  inset: 3px;
+  clip-path: inherit;
+  background: linear-gradient(165deg, var(--face), var(--face-fill) 46%);
+}
+
+.ball-2d[data-phase="rolling"] .ball-2d-face {
+  transform: scale(.38) rotate(170deg);
+  opacity: .15;
+}
+
+.ball-2d[data-phase="revealed"] .ball-2d-face {
+  opacity: 1;
+  transform: none;
+}
+
+.ball-2d-face span {
+  position: absolute;
+  inset: 50% 14% 8%;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  color: var(--face-ink);
+  font-size: clamp(.625rem, 2.5vw, .95rem);
+  font-weight: 740;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.ball-controls {
+  max-width: 31rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--panel);
+}
+
+.question-form {
+  display: grid;
+  gap: .65rem;
+}
+
+.question-form label {
+  color: var(--ink-muted);
+  font-size: .95rem;
+  font-weight: 650;
+}
+
+.question-form input {
+  width: 100%;
+  min-height: 2.9rem;
+  padding: .65rem .8rem;
+  background: #10111c;
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+}
+
+.ball-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem;
+  margin-top: .25rem;
+}
+
+.ball-controls button {
+  min-height: 2.75rem;
+  padding: .55rem .85rem;
+  border: 1px solid #636581;
+  border-radius: .65rem;
+  font-weight: 690;
+  background: #25263a;
+  cursor: pointer;
+}
+
+.ball-controls .primary-action {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #1d1039;
+}
+
+.ball-controls button:enabled:hover {
+  filter: brightness(1.13);
+}
+
+.ball-controls button:disabled {
+  opacity: .54;
+  cursor: default;
+}
+
+.ball-status {
+  min-height: 1.5rem;
+  margin-top: .65rem;
+  color: var(--accent);
+  font-weight: 640;
+}
+
+.ball-status + button {
+  margin-top: .65rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ball-2d-face {
+    transition: none;
+  }
+}

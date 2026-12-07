@@ -1,7 +1,19 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { messages, resolveLocale, type Locale } from "./locale";
+
+import { answerText, classifyQuestion } from "./answers";
+import { Ball2D } from "./ball-2d";
+import { initialSession, transition } from "./session";
+
+const motionQuery = "(prefers-reduced-motion: reduce)";
+
+function subscribeReducedMotion(update: () => void) {
+  const query = matchMedia(motionQuery);
+  query.addEventListener("change", update);
+  return () => query.removeEventListener("change", update);
+}
 
 const localeKey = "ball60.locale";
 
@@ -29,6 +41,19 @@ export function BallApp() {
   const [manualLocale, setManualLocale] = useState<Locale>();
   const locale = manualLocale ?? browserLocale;
   const copy = messages[locale];
+  const [session, dispatch] = useReducer(transition, initialSession);
+  const { phase, question, answer, rollId } = session;
+  const text = answer === null ? "" : answerText(answer, locale);
+  const questionInput = useRef<HTMLInputElement>(null);
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion, () => matchMedia(motionQuery).matches, () => false,
+  );
+
+  useEffect(() => {
+    if (phase !== "rolling") return;
+    const timer = window.setTimeout(() => dispatch({ type: "reveal", rollId }), reducedMotion ? 0 : 680);
+    return () => window.clearTimeout(timer);
+  }, [phase, reducedMotion, rollId]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -53,6 +78,44 @@ export function BallApp() {
           <option value="en" lang="en">English</option>
         </select>
       </header>
+
+      <div className="ball-stage">
+        <Ball2D phase={phase} answerText={text} isEasterEgg={answer === "easter-egg"} />
+      </div>
+
+      <div className="ball-controls">
+        <form className="question-form" onSubmit={(event) => {
+          event.preventDefault();
+          dispatch({ type: "submit" });
+        }}>
+          <label htmlFor="question">{copy.question}</label>
+          <input id="question" ref={questionInput} value={question} autoComplete="off"
+            readOnly={phase === "rolling" || phase === "revealed"}
+            onChange={(event) => dispatch({ type: "edit", text: event.target.value })} />
+          <div className="ball-actions">
+            <button type="submit" disabled={phase !== "idle" || classifyQuestion(question) === "empty"}>
+              {copy.ask}
+            </button>
+            <button type="button" className="primary-action" disabled={phase !== "ready"}
+              onClick={() => dispatch({ type: "shake", random: Math.random() })}>
+              {copy.shake}
+            </button>
+          </div>
+        </form>
+        <p className="ball-status" role="status" aria-atomic="true">
+          {phase === "ready" && copy.ready}
+          {phase === "rolling" && copy.rolling}
+          {phase === "revealed" && text}
+        </p>
+        {phase === "revealed" && (
+          <button type="button" onClick={() => {
+            dispatch({ type: "reset" });
+            questionInput.current?.focus();
+          }}>
+            {copy.reset}
+          </button>
+        )}
+      </div>
     </main>
   );
 }
