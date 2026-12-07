@@ -4,7 +4,7 @@ import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalSt
 import { messages, resolveLocale, type Locale } from "./locale";
 
 import { answerText, classifyQuestion } from "./answers";
-import { Ball2D } from "./ball-2d";
+import { BallView } from "./ball-view";
 import { initialSession, transition } from "./session";
 
 import { createShakeDetector, needsMotionPermission, requestMotionPermission } from "./motion";
@@ -98,11 +98,7 @@ export function BallApp() {
     navigator.vibrate?.(answer === "easter-egg" ? [100, 80, 250] : 80);
   }, [phase, rollId, answer]);
 
-  useEffect(() => {
-    if (phase !== "rolling") return;
-    const timer = window.setTimeout(() => dispatch({ type: "reveal", rollId }), reducedMotion ? 0 : 680);
-    return () => window.clearTimeout(timer);
-  }, [phase, reducedMotion, rollId]);
+  const reveal = useCallback((id: number) => dispatch({ type: "reveal", rollId: id }), []);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -164,9 +160,8 @@ export function BallApp() {
         </select>
       </header>
 
-      <div className="ball-stage">
-        <Ball2D phase={phase} answerText={text} isEasterEgg={answer === "easter-egg"} />
-      </div>
+      <BallView phase={phase} rollId={rollId} answerText={text} isEasterEgg={answer === "easter-egg"}
+        faceIndex={typeof answer === "number" ? answer : 0} reducedMotion={reducedMotion} onReveal={reveal} />
 
       <div className="ball-controls">
         <form className="question-form" onSubmit={(event) => {
