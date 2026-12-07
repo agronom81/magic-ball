@@ -1,0 +1,25 @@
+import { expect, test } from "@playwright/test";
+
+test.use({ locale: "uk-UA" });
+
+test("uses browser language and remembers manual choice", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "uk");
+  await expect(page.getByRole("heading", { name: "Куля 60", exact: true })).toBeVisible();
+  await page.getByRole("combobox").selectOption("en");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("heading", { name: "Ball 60", exact: true })).toBeVisible();
+});
+
+test("manual choice works with blocked storage", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() { throw new DOMException("Storage blocked", "SecurityError"); },
+    });
+  });
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "uk");
+  await page.getByRole("combobox").selectOption("en");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+});
