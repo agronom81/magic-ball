@@ -11,8 +11,8 @@ export type Session = {
 
 export type SessionEvent =
   | { type: "edit" | "voice-partial" | "voice-final"; text: string }
-  | { type: "submit" | "voice-start" | "voice-end" | "reset" }
-  | { type: "shake"; random: number }
+  | { type: "voice-start" | "voice-end" | "reset" }
+  | { type: "submit" | "shake"; random: number }
   | { type: "reveal"; rollId: number };
 
 export const initialSession: Session = { phase: "idle", question: "", answer: null, rollId: 0 };
@@ -23,10 +23,6 @@ export function transition(state: Session, event: SessionEvent): Session {
       return state.phase === "rolling" || state.phase === "revealed"
         ? state
         : { ...state, phase: "idle", question: event.text };
-    case "submit":
-      return state.phase === "idle" && classifyQuestion(state.question) !== "empty"
-        ? { ...state, phase: "ready" }
-        : state;
     case "voice-start":
       return state.phase === "idle" || state.phase === "ready"
         ? { ...state, phase: "listening" }
@@ -39,8 +35,9 @@ export function transition(state: Session, event: SessionEvent): Session {
         : state;
     case "voice-end":
       return state.phase === "listening" ? { ...state, phase: "idle" } : state;
+    case "submit":
     case "shake": {
-      if (state.phase !== "ready") return state;
+      if (state.phase !== (event.type === "submit" ? "idle" : "ready")) return state;
       const kind = classifyQuestion(state.question);
       if (kind === "empty") return state;
       return {

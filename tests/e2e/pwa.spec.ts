@@ -16,7 +16,6 @@ async function answerOffline(page: Page) {
   const input = page.getByRole("textbox");
   await input.fill("Interstate 60?");
   await input.press("Enter");
-  await page.getByRole("button", { name: "Shake", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("Without a doubt");
 }
 

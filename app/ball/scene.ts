@@ -8,6 +8,7 @@ export type SceneFrame = {
   rollId: number;
   faceIndex: number;
   progress: number;
+  floatTime: number;
 };
 
 export type BallScene = {
@@ -25,28 +26,49 @@ function makeTexture(size: number) {
   return { canvas, context, texture };
 }
 
-function linesFor(context: CanvasRenderingContext2D, text: string, width: number) {
-  const lines: string[] = [];
-  let line = "";
-  for (const word of text.split(/\s+/u)) {
-    const candidate = line ? line + " " + word : word;
-    if (line && context.measureText(candidate).width > width) {
-      lines.push(line);
-      line = word;
-    } else {
-      line = candidate;
+function paintFaceText(context: CanvasRenderingContext2D, text: string, size: number) {
+  const words = text.split(/\s+/u);
+  context.textAlign = "center";
+  context.textBaseline = "alphabetic";
+
+  for (let fontSize = 68; fontSize >= 20; fontSize -= 2) {
+    context.font = "650 " + fontSize + "px system-ui";
+    for (let lineCount = 1; lineCount <= Math.min(3, words.length); lineCount++) {
+      const lastBaseline = size * (.79 + (lineCount - 1) * .027);
+      const lines: { text: string; baseline: number }[] = [];
+      let nextWord = 0;
+
+      for (let row = 0; row < lineCount && nextWord < words.length; row++) {
+        const baseline = lastBaseline - (lineCount - row - 1) * fontSize * 1.18;
+        let line = "";
+        for (; nextWord < words.length; nextWord++) {
+          const candidate = line ? line + " " + words[nextWord] : words[nextWord];
+          const glyphs = context.measureText(candidate);
+          // The top of the glyphs sits at the narrowest part of the face they occupy.
+          const top = baseline - glyphs.actualBoundingBoxAscent;
+          const halfWidth = (top - 8) * (size / 2 - 12) / (size - 16) - 12;
+          if (Math.max(glyphs.actualBoundingBoxLeft, glyphs.actualBoundingBoxRight) > halfWidth ||
+              baseline + glyphs.actualBoundingBoxDescent > size - 20) break;
+          line = candidate;
+        }
+        if (!line) break;
+        lines.push({ text: line, baseline });
+      }
+
+      if (nextWord === words.length) {
+        for (const line of lines) context.fillText(line.text, size / 2, line.baseline);
+        return;
+      }
     }
   }
-  if (line) lines.push(line);
-  return lines;
 }
 
 function paintFace(surface: ReturnType<typeof makeTexture>, text: string, gold: boolean) {
   const { context, canvas, texture } = surface;
   const size = canvas.width;
-  const gradient = context.createLinearGradient(0, 0, 0, size);
-  gradient.addColorStop(0, gold ? "#188667" : "#6269e2");
-  gradient.addColorStop(1, gold ? "#18513b" : "#25287c");
+  const gradient = context.createRadialGradient(size * .47, size * .59, 0, size * .5, size * .6, size * .61);
+  gradient.addColorStop(0, gold ? "#268967" : "#353a77");
+  gradient.addColorStop(1, gold ? "#145741" : "#181e43");
   context.fillStyle = gradient;
   context.fillRect(0, 0, size, size);
   context.beginPath();
@@ -54,28 +76,13 @@ function paintFace(surface: ReturnType<typeof makeTexture>, text: string, gold: 
   context.lineTo(size - 12, size - 8);
   context.lineTo(12, size - 8);
   context.closePath();
-  context.lineWidth = gold ? 10 : 6;
-  context.strokeStyle = gold ? "#f1c96e" : "#9bafff";
+  context.lineWidth = gold ? 8 : 2;
+  context.strokeStyle = gold ? "#e9be66" : "#383e6a";
   context.stroke();
 
   if (text) {
-    let fontSize = 62;
-    let lines: string[];
-    do {
-      context.font = "750 " + fontSize + "px system-ui";
-      lines = linesFor(context, text, size * .55);
-      if (lines.length <= 2) break;
-      fontSize -= 4;
-    } while (fontSize > 38);
-    context.textAlign = "center";
-    context.textBaseline = "middle";
     context.fillStyle = gold ? "#fff2bd" : "#f5f6ff";
-    const lineHeight = fontSize * 1.12;
-    lines.forEach((line, index) => {
-      const y = size * .72 + (index - (lines.length - 1) / 2) * lineHeight;
-      // The sides of the triangle get wider toward its base.
-      context.fillText(line, size * .5, y * .85);
-    });
+    paintFaceText(context, text, size);
   }
   texture.needsUpdate = true;
 }
@@ -83,11 +90,17 @@ function paintFace(surface: ReturnType<typeof makeTexture>, text: string, gold: 
 function paintLens(surface: ReturnType<typeof makeTexture>, gold: boolean) {
   const { context, canvas, texture } = surface;
   const size = canvas.width;
-  const gradient = context.createRadialGradient(size * .43, size * .37, 0, size * .5, size * .5, size * .5);
-  gradient.addColorStop(0, gold ? "#1b604a" : "#29286f");
-  gradient.addColorStop(.78, gold ? "#08362b" : "#101336");
-  gradient.addColorStop(1, "#060713");
+  const gradient = context.createRadialGradient(size * .46, size * .49, 0, size * .5, size * .5, size * .55);
+  gradient.addColorStop(0, gold ? "#163629" : "#13191e");
+  gradient.addColorStop(.6, gold ? "#081c17" : "#0c1013");
+  gradient.addColorStop(1, "#06080a");
   context.fillStyle = gradient;
+  context.fillRect(0, 0, size, size);
+
+  const reflection = context.createRadialGradient(size * .25, size * .16, 0, size * .25, size * .16, size * .55);
+  reflection.addColorStop(0, "rgba(196, 208, 212, .08)");
+  reflection.addColorStop(1, "rgba(196, 208, 212, 0)");
+  context.fillStyle = reflection;
   context.fillRect(0, 0, size, size);
   texture.needsUpdate = true;
 }
@@ -137,41 +150,47 @@ function eased(value: number) {
 }
 
 export function createBallScene(canvas: HTMLCanvasElement, onContextLost: () => void): BallScene {
-  const context = canvas.getContext("webgl2", { alpha: true, antialias: true });
-  if (!context) throw new Error("WebGL 2 is unavailable");
+  const context = canvas.getContext("webgl2", { alpha: true, antialias: true, stencil: true });
+  if (!context?.getContextAttributes()?.stencil) throw new Error("WebGL 2 stencil is unavailable");
   const lensSurface = makeTexture(384);
   const faceSurface = makeTexture(512);
   const numberSurface = makeTexture(128);
-  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const renderer = new THREE.WebGLRenderer({ canvas, context, stencil: true });
   renderer.setClearColor(0, 0);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-2.66, 2.66, 2.66, -2.66, .1, 20);
   camera.position.z = 8;
-  const ambient = new THREE.HemisphereLight(0xd5d6ff, 0x232547, 2.1);
-  const key = new THREE.DirectionalLight(0xe5e9ff, 3.0);
+  const ambient = new THREE.HemisphereLight(0xd8dde0, 0x242422, 1.8);
+  const key = new THREE.DirectionalLight(0xf9f4eb, 2.7);
   key.position.set(-3, 4, 5);
-  const fill = new THREE.DirectionalLight(0x8886ed, 1.2);
+  const fill = new THREE.DirectionalLight(0x939eab, .75);
   fill.position.set(3, -1, -2);
   scene.add(ambient, key, fill);
 
   const shell = new THREE.Mesh(
     new THREE.SphereGeometry(2.49, 56, 36),
     new THREE.MeshPhysicalMaterial({
-      color: 0x141522, roughness: .26, metalness: .22, clearcoat: .78, clearcoatRoughness: .22,
+      color: 0x151617, roughness: .43, metalness: .15, clearcoat: .42, clearcoatRoughness: .34,
     }),
   );
+  const windowY = -.23;
+  const windowRadius = 1.12;
+  const windowStencil = { stencilWrite: true, stencilRef: 1 };
   const bezel = new THREE.Mesh(
-    new THREE.TorusGeometry(1.67, .085, 18, 96),
-    new THREE.MeshStandardMaterial({ color: 0x34364e, metalness: .4, roughness: .32 }),
+    new THREE.TorusGeometry(windowRadius + .04, .075, 18, 96),
+    new THREE.MeshStandardMaterial({ color: 0x323738, metalness: .35, roughness: .38 }),
   );
-  bezel.position.z = 2.43;
+  bezel.position.set(0, windowY, 2.52);
   const lens = new THREE.Mesh(
-    new THREE.CircleGeometry(1.66, 96),
-    new THREE.MeshBasicMaterial({ map: lensSurface.texture }),
+    new THREE.CircleGeometry(windowRadius, 96),
+    new THREE.MeshBasicMaterial({
+      ...windowStencil, map: lensSurface.texture, stencilZPass: THREE.ReplaceStencilOp,
+    }),
   );
-  lens.position.z = 2.43;
+  // The shell's front reaches z = 2.49 at the center of the lens.
+  lens.position.set(0, windowY, 2.52);
 
   const number = new THREE.Mesh(
     new THREE.CircleGeometry(.24, 48),
@@ -182,16 +201,22 @@ export function createBallScene(canvas: HTMLCanvasElement, onContextLost: () => 
 
   const geometry = new THREE.IcosahedronGeometry(1.25);
   const orientations = faceOrientations(geometry);
-  const submerged = new THREE.MeshStandardMaterial({
-    color: 0x33388a, roughness: .45, metalness: .16, flatShading: true,
+  // Every face is drawn only inside the circular lens.
+  const behindLens = { ...windowStencil, stencilFunc: THREE.EqualStencilFunc, stencilWriteMask: 0 };
+  const submerged = new THREE.MeshBasicMaterial({
+    ...behindLens, color: 0x3a426e, transparent: true, depthWrite: false,
   });
-  const active = new THREE.MeshBasicMaterial({ map: faceSurface.texture });
+  const active = new THREE.MeshBasicMaterial({
+    ...behindLens, map: faceSurface.texture, transparent: true,
+  });
   const die = new THREE.Mesh(geometry, [submerged, active]);
   die.position.z = 3.75;
   scene.add(shell, bezel, lens, number, die);
 
   const idle = new THREE.Quaternion().setFromEuler(new THREE.Euler(.38, -.25, -.12));
   const spin = new THREE.Quaternion();
+  const surfaceTilt = new THREE.Quaternion();
+  const tilt = new THREE.Euler();
   const axis = new THREE.Vector3(1, .7, .4).normalize();
   let frame: SceneFrame | undefined;
   let paintedFace = -1;
@@ -200,10 +225,12 @@ export function createBallScene(canvas: HTMLCanvasElement, onContextLost: () => 
 
   function render() {
     if (!frame) return;
-    const { phase, answerText, isEasterEgg, faceIndex, progress } = frame;
-    const hasAnswer = phase === "rolling" || phase === "revealed";
+    const { phase, answerText, isEasterEgg, faceIndex, progress, floatTime } = frame;
+    const rolling = phase === "rolling";
+    const revealed = phase === "revealed";
+    const hasAnswer = rolling || revealed;
     const targetFace = hasAnswer ? faceIndex : 0;
-    const showText = phase === "revealed" || (phase === "rolling" && progress >= .86);
+    const showText = revealed || (rolling && progress >= .84);
     const visibleText = showText ? answerText : "";
     if (paintedFace !== targetFace) {
       geometry.groups.forEach((group, index) => { group.materialIndex = index === targetFace ? 1 : 0; });
@@ -216,23 +243,28 @@ export function createBallScene(canvas: HTMLCanvasElement, onContextLost: () => 
     if (paintedTheme !== isEasterEgg) {
       paintLens(lensSurface, isEasterEgg);
       paintNumber(numberSurface, isEasterEgg);
-      submerged.color.setHex(isEasterEgg ? 0x205a49 : 0x33388a);
+      submerged.color.setHex(isEasterEgg ? 0x38745c : 0x3a426e);
       paintedTheme = isEasterEgg;
     }
 
-    const target = orientations[targetFace];
-    if (phase === "rolling") {
-      const sink = eased(progress / .35) * (1 - eased((progress - .52) / .48));
-      die.scale.setScalar(.72 + .59 * eased((progress - .50) / .50) - .34 * sink);
-      die.position.set(0, -.23 * sink, 3.75 - .48 * sink);
-      die.quaternion.slerpQuaternions(idle, target, eased((progress - .25) / .56));
-      spin.setFromAxisAngle(axis, Math.PI * 2 * eased(progress / .8));
+    const descent = rolling ? eased(progress / .34) : 0;
+    const ascent = revealed ? 1 : rolling ? eased((progress - .43) / .57) : 0;
+    const depth = descent * (1 - ascent);
+    const rocking = Math.sin(floatTime * 1.6);
+    const drift = Math.sin(floatTime * 1.1);
+    die.scale.setScalar(.72 - .30 * depth + .90 * ascent);
+    die.position.set(-.14 * depth + .04 * drift, windowY - .24 * depth + .028 * rocking, 3.75 - .57 * depth);
+
+    tilt.set(.035 * drift, .045 * rocking, -.15 + .026 * drift);
+    surfaceTilt.setFromEuler(tilt).multiply(orientations[targetFace]);
+    const alignment = revealed ? 1 : rolling ? eased((progress - .22) / .72) : 0;
+    die.quaternion.slerpQuaternions(idle, surfaceTilt, alignment);
+    if (rolling) {
+      spin.setFromAxisAngle(axis, Math.PI * 2 * eased((progress - .08) / .74));
       die.quaternion.premultiply(spin);
-    } else {
-      die.scale.setScalar(phase === "revealed" ? 1.31 : .72);
-      die.position.set(0, 0, 3.75);
-      die.quaternion.copy(phase === "revealed" ? target : idle);
     }
+    submerged.opacity = .10 * (1 - ascent) * (1 - .55 * depth);
+    active.opacity = .12 * (1 - depth) + .88 * ascent;
     renderer.render(scene, camera);
   }
 

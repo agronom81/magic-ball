@@ -54,10 +54,13 @@ export function BallView({
     let frame = 0;
     function draw(now: number) {
       const instant = reducedMotion || (renderer === "fallback" && !rollStart.current.startedInFallback);
-      const duration = renderer === "3d" ? 950 : 650;
-      const progress = instant ? 1 : Math.min(1, (now - rollStart.current.time) / duration);
+      const duration = renderer === "3d" ? 2450 : 1150;
+      const elapsed = now - rollStart.current.time;
+      const progress = instant ? 1 : Math.min(1, elapsed / duration);
+      const floating = phase === "revealed" && renderer === "3d" && !reducedMotion;
+      const floatTime = floating ? Math.max(0, (elapsed - duration) / 1000) : 0;
       try {
-        scene.current?.update({ phase, rollId, answerText, isEasterEgg, faceIndex, progress });
+        scene.current?.update({ phase, rollId, answerText, isEasterEgg, faceIndex, progress, floatTime });
       } catch {
         const failedScene = scene.current;
         scene.current = null;
@@ -66,9 +69,8 @@ export function BallView({
         if (rolling) onReveal(rollId);
         return;
       }
-      if (!rolling) return;
-      if (progress >= 1) onReveal(rollId);
-      else frame = requestAnimationFrame(draw);
+      if (rolling && progress >= 1) onReveal(rollId);
+      else if (rolling || floating) frame = requestAnimationFrame(draw);
     }
 
     frame = requestAnimationFrame(draw);

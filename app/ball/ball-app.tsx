@@ -7,13 +7,14 @@ import { answerText, classifyQuestion } from "./answers";
 import { BallView } from "./ball-view";
 import { initialSession, transition } from "./session";
 
-import { createShakeDetector, needsMotionPermission, requestMotionPermission } from "./motion";
+import { createShakeDetector, requestMotionPermission } from "./motion";
 import { speechLanguage, startVoice, supportsVoice, type VoiceSession } from "./voice";
 import { Waveform } from "./waveform";
 import { registerWorker } from "./register-worker";
 
 const noSubscription = () => () => {};
 const motionQuery = "(prefers-reduced-motion: reduce)";
+const motionSampleTimeout = 1000;
 
 function subscribeReducedMotion(update: () => void) {
   const query = matchMedia(motionQuery);
@@ -60,8 +61,8 @@ export function BallApp() {
   );
 
   const hasVoice = useSyncExternalStore(noSubscription, supportsVoice, () => false);
-  const motionRequiresPermission = useSyncExternalStore(noSubscription, needsMotionPermission, () => false);
-  const [motionPermission, setMotionPermission] = useState<"pending" | "granted" | "denied" | "unavailable">();
+  const motionPermission = useRef<ReturnType<typeof requestMotionPermission>>(null);
+  const [motionAvailable, setMotionAvailable] = useState(false);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const [voiceError, setVoiceError] = useState<"denied" | "error">();
   const activeVoice = useRef<{ locale: Locale; session?: VoiceSession } | null>(null);
@@ -96,11 +97,38 @@ export function BallApp() {
   }, [stopVoice]);
 
   useEffect(() => {
-    if (phase !== "ready" || (motionRequiresPermission && motionPermission !== "granted")) return;
-    const onMotion = createShakeDetector(shake);
-    window.addEventListener("devicemotion", onMotion);
-    return () => window.removeEventListener("devicemotion", onMotion);
-  }, [phase, motionRequiresPermission, motionPermission, shake]);
+    if (phase !== "ready") return;
+    let active = true;
+    let sampleTimer: number | undefined;
+    const detectShake = createShakeDetector(shake);
+
+    function onMotion(event: DeviceMotionEvent) {
+      if (detectShake(event) && sampleTimer !== undefined) {
+        window.clearTimeout(sampleTimer);
+        sampleTimer = undefined;
+        setMotionAvailable(true);
+      }
+    }
+
+    async function watchMotion() {
+      const permission = await motionPermission.current;
+      if (!active) return;
+      if (permission !== "granted") {
+        shake();
+        return;
+      }
+      // The browser may expose the API without an accelerometer.
+      sampleTimer = window.setTimeout(shake, motionSampleTimeout);
+      window.addEventListener("devicemotion", onMotion);
+    }
+
+    void watchMotion();
+    return () => {
+      active = false;
+      window.clearTimeout(sampleTimer);
+      window.removeEventListener("devicemotion", onMotion);
+    };
+  }, [phase, shake]);
 
   useEffect(() => {
     if (rollId === 0 || (phase !== "rolling" && phase !== "revealed") || vibratedRoll.current === rollId) return;
@@ -125,6 +153,8 @@ export function BallApp() {
 
   function beginVoice() {
     if (activeVoice.current) return;
+    motionPermission.current = requestMotionPermission();
+    setMotionAvailable(false);
     const current: { locale: Locale; session?: VoiceSession } = { locale };
     activeVoice.current = current;
     setVoiceError(undefined);
@@ -150,11 +180,6 @@ export function BallApp() {
     });
   }
 
-  async function enableMotion() {
-    setMotionPermission("pending");
-    setMotionPermission(await requestMotionPermission());
-  }
-
   return (
     <main className="ball-app">
       <header className="ball-header">
@@ -172,7 +197,7 @@ export function BallApp() {
       <div className="ball-controls">
         <form className="question-form" onSubmit={(event) => {
           event.preventDefault();
-          dispatch({ type: "submit" });
+          dispatch({ type: "submit", random: Math.random() });
         }}>
           <label htmlFor="question">{copy.question}</label>
           <input id="question" ref={questionInput} value={question} autoComplete="off"
@@ -183,12 +208,9 @@ export function BallApp() {
               dispatch({ type: "edit", text: event.target.value });
             }} />
           <div className="ball-actions">
-            <button type="submit" disabled={phase !== "idle" || classifyQuestion(question) === "empty"}>
+            <button type="submit" className="primary-action"
+              disabled={phase !== "idle" || classifyQuestion(question) === "empty"}>
               {copy.ask}
-            </button>
-            <button type="button" className="primary-action" disabled={phase !== "ready"}
-              onClick={shake}>
-              {copy.shake}
             </button>
             {hasVoice && (phase === "idle" || phase === "ready" || phase === "listening") &&
               (phase === "listening" ? (
@@ -196,23 +218,16 @@ export function BallApp() {
               ) : (
                 <button type="button" onClick={beginVoice} aria-describedby="mic-hint">{copy.speak}</button>
               ))}
-            {phase === "ready" && motionRequiresPermission &&
-              (motionPermission === undefined || motionPermission === "pending") && (
-                <button type="button" disabled={motionPermission === "pending"} onClick={enableMotion}>
-                  {copy.enableMotion}
-                </button>
-              )}
           </div>
         </form>
         {hasVoice && (phase === "idle" || phase === "ready" || phase === "listening") && (
           <p className="ball-hint" id="mic-hint">{copy.micHint}</p>
         )}
         {phase === "listening" && analyser && <Waveform analyser={analyser} />}
-        {phase === "ready" && motionPermission === "denied" && <p className="ball-hint">{copy.motionDenied}</p>}
         <p className="ball-status" role="status" aria-atomic="true">
           {phase === "idle" && voiceError && (voiceError === "denied" ? copy.micDenied : copy.micError)}
           {phase === "listening" && copy.listening}
-          {phase === "ready" && copy.ready}
+          {phase === "ready" && motionAvailable && copy.ready}
           {phase === "rolling" && copy.rolling}
           {phase === "revealed" && text}
         </p>

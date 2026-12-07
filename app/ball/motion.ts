@@ -10,10 +10,6 @@ function motionAPI(): MotionAPI | undefined {
   return typeof DeviceMotionEvent === "undefined" ? undefined : DeviceMotionEvent;
 }
 
-export function needsMotionPermission(): boolean {
-  return typeof motionAPI()?.requestPermission === "function";
-}
-
 export async function requestMotionPermission(): Promise<MotionPermission> {
   const api = motionAPI();
   if (!api) return "unavailable";
@@ -32,7 +28,7 @@ function readVector(value: DeviceMotionEventAcceleration | null): Vector | null 
   return { x, y, z };
 }
 
-export function createShakeDetector(onShake: () => void): (event: DeviceMotionEvent) => void {
+export function createShakeDetector(onShake: () => void): (event: DeviceMotionEvent) => boolean {
   const threshold = 14;
   const impulseWindow = 160;
   const cooldown = 350;
@@ -55,5 +51,6 @@ export function createShakeDetector(onShake: () => void): (event: DeviceMotionEv
       lastShake = timeStamp;
       onShake();
     }
+    return linear !== null || gravity !== null;
   };
 }

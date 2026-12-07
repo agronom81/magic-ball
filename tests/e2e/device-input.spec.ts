@@ -50,19 +50,41 @@ function transcript(page: import("@playwright/test").Page, text: string, final: 
   }, { text, final });
 }
 
-test("arms only on the final transcript", async ({ page }) => {
+test("arms physical shaking only on the final transcript", async ({ page }) => {
   await page.goto("/");
-  const mic = page.getByRole("button", { name: "Speak your question" });
-  await expect(mic).toBeVisible();
-  await mic.click();
-  await transcript(page, "Will it", false);
-  await expect(page.getByRole("textbox")).toHaveValue("Will it");
-  await expect(page.getByRole("button", { name: "Shake", exact: true })).toBeDisabled();
-  await transcript(page, "Will it rain?", true);
-  await expect(page.getByRole("status")).toHaveText("Ready to shake");
-  await expect(page.getByRole("textbox")).toHaveValue("Will it rain?");
+  await page.evaluate(() => {
+    Object.defineProperty(DeviceMotionEvent, "requestPermission", {
+      value: async () => navigator.userActivation.isActive ? "granted" : "denied",
+    });
+  });
+  await page.getByRole("button", { name: "Speak your question" }).click();
+  const status = page.getByRole("status");
+  await transcript(page, "Interstate", false);
+  await motion(page, 25);
+  await expect(page.getByRole("textbox")).toHaveValue("Interstate");
+  await expect(status).toHaveText("Listening…");
+  await transcript(page, "Interstate 60?", true);
+  await expect(async () => {
+    await motion(page, 0);
+    await expect(status).toHaveText("Ready to shake", { timeout: 100 });
+  }).toPass({ timeout: 900, intervals: [25] });
+  await expect(page.getByRole("button", { name: "Enable motion" })).toHaveCount(0);
+  await motion(page, 25);
+  await motion(page, 25);
+  await expect(status).toHaveText("Without a doubt");
+  await expect(page.getByRole("textbox")).toHaveValue("Interstate 60?");
   await expect(page.locator("html")).toHaveAttribute("data-speech-aborts", "1");
+  await expect(page.locator("html")).toHaveAttribute("data-haptic-count", "1");
+  await expect(page.locator("html")).toHaveAttribute("data-haptics", "100,80,250");
 });
+
+function motion(page: import("@playwright/test").Page, x: number | null) {
+  return page.evaluate((x) => {
+    window.dispatchEvent(new DeviceMotionEvent("devicemotion", {
+      acceleration: x === null ? undefined : { x, y: 0, z: 0 },
+    }));
+  }, x);
+}
 
 test("switches language and cancels old input", async ({ page }) => {
   await page.goto("/");
@@ -74,11 +96,11 @@ test("switches language and cancels old input", async ({ page }) => {
   await page.getByRole("combobox").selectOption("uk");
   await transcript(page, "Late result", true);
   await expect(page.getByRole("textbox")).toHaveValue("Will it");
-  await expect(page.getByRole("button", { name: "Струсити", exact: true })).toBeDisabled();
+  await expect(page.getByRole("status")).toBeEmpty();
   await page.getByRole("button", { name: "Сказати вголос" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-speech-language", "uk-UA");
-  await transcript(page, "Піде дощ?", true);
-  await expect(page.getByRole("status")).toHaveText("Можна струшувати");
+  await transcript(page, "Траса 60?", true);
+  await expect(page.getByRole("status")).toHaveText("Безсумнівно");
 });
 
 test("releases late mic access", async ({ page }) => {
@@ -102,40 +124,22 @@ test("releases late mic access", async ({ page }) => {
   await expect(page.getByRole("status")).toBeEmpty();
 });
 
-test("keeps button access after denied permissions", async ({ page }) => {
+test("rolls after a voice question if motion permission is denied", async ({ page }) => {
   await page.goto("/");
-  const mic = page.getByRole("button", { name: "Speak your question" });
-  await expect(mic).toBeVisible();
-  await mic.click();
-  await page.getByRole("button", { name: "Cancel listening" }).click();
-  const input = page.getByRole("textbox");
-  await input.fill("Interstate 60?");
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Enable motion" }).click();
-  await expect(page.getByText("Motion permission was denied.")).toBeVisible();
-  await page.getByRole("button", { name: "Shake", exact: true }).click();
+  await page.getByRole("button", { name: "Speak your question" }).click();
+  await transcript(page, "Interstate 60?", true);
   await expect(page.getByRole("status")).toHaveText("Without a doubt");
-  await expect(page.locator("html")).toHaveAttribute("data-haptics", "100,80,250");
 });
 
-test("accepts one roll when motion and the button fire together", async ({ page }) => {
-  await page.addInitScript(() => {
+test("rolls after a voice question if the browser has no sensor data", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
     Object.defineProperty(DeviceMotionEvent, "requestPermission", { value: undefined });
   });
-  await page.goto("/");
-  const input = page.getByRole("textbox");
-  await input.fill("Interstate 60?");
-  await input.press("Enter");
-  const shake = page.getByRole("button", { name: "Shake", exact: true });
-  await expect(shake).toBeEnabled();
-  await shake.evaluate((button: HTMLButtonElement) => {
-    window.dispatchEvent(new DeviceMotionEvent("devicemotion", {
-      acceleration: { x: 25, y: 0, z: 0 },
-    }));
-    button.click();
-  });
+  await page.getByRole("button", { name: "Speak your question" }).click();
+  await transcript(page, "Interstate 60?", true);
+  await motion(page, null);
   await expect(page.getByRole("status")).toHaveText("Without a doubt");
-  await expect(page.locator("html")).toHaveAttribute("data-haptic-count", "1");
 });
 
 test("cancels a transcript when browser locale changes", async ({ page }) => {
@@ -149,6 +153,6 @@ test("cancels a transcript when browser locale changes", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("lang", "uk");
   await transcript(page, "Late result", true);
   await expect(page.getByRole("textbox")).toHaveValue("Will it");
-  await expect(page.getByRole("button", { name: "Струсити", exact: true })).toBeDisabled();
+  await expect(page.getByRole("status")).toBeEmpty();
   await expect(page.locator("html")).toHaveAttribute("data-speech-aborts", "1");
 });

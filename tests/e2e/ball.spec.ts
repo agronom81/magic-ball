@@ -8,11 +8,11 @@ test("plays the text flow with a keyboard and resets focus", async ({ page }) =>
   const status = page.getByRole("status");
   await input.fill("???");
   await input.press("Enter");
-  await expect(page.getByRole("button", { name: "Shake", exact: true })).toBeDisabled();
+  await expect(status).toBeEmpty();
+  await expect(page.getByRole("button", { name: "Shake", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Enable motion" })).toHaveCount(0);
   await input.fill("Coffee or tea?");
   await input.press("Enter");
-  await expect(status).toHaveText("Ready to shake");
-  await page.getByRole("button", { name: "Shake", exact: true }).press("Enter");
   await expect(status).toHaveText("Yes or no questions only");
   await expect(page.getByRole("status").filter({ hasText: "Yes or no questions only" })).toHaveCount(1);
   await page.getByRole("button", { name: "New question" }).press("Enter");
@@ -27,8 +27,6 @@ test("preserves question across locale changes", async ({ page }) => {
   await input.fill("Чи існує Траса 60?");
   await input.press("Enter");
   await page.getByRole("combobox").selectOption("uk");
-  await expect(page.getByRole("status")).toHaveText("Можна струшувати");
-  await page.getByRole("button", { name: "Струсити", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("Безсумнівно");
   await page.getByRole("combobox").selectOption("en");
   await expect(page.getByRole("status")).toHaveText("Without a doubt");
