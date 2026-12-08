@@ -14,6 +14,7 @@ type Messages = {
   micHint: string;
   micDenied: string;
   micError: string;
+  browserHint: string;
 };
 
 export const messages: Record<Locale, Messages> = {
@@ -25,6 +26,7 @@ export const messages: Record<Locale, Messages> = {
     micHint: "Мікрофон потрібен, щоб розпізнати запитання. Розпізнавання може потребувати мережі.",
     micDenied: "Доступ до мікрофона відхилено.",
     micError: "Диктування перервано.",
+    browserHint: "Найкраще працює в Google Chrome.",
   },
   en: {
     title: "Ball 60", language: "Language", question: "Type your question",
@@ -33,6 +35,7 @@ export const messages: Record<Locale, Messages> = {
     speak: "Speak your question", listening: "Listening…", cancel: "Cancel listening",
     micHint: "The microphone is used to recognize your question. Recognition may require a connection.",
     micDenied: "Microphone permission was denied.", micError: "Voice input was interrupted.",
+    browserHint: "Works best in Google Chrome.",
   },
 };
 

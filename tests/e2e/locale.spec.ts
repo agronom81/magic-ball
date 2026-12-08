@@ -6,10 +6,12 @@ test("uses browser language and remembers manual choice", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("lang", "uk");
   await expect(page.getByRole("heading", { name: "Куля 60", exact: true })).toBeVisible();
+  await expect(page.locator(".ball-controls > :last-child")).toHaveText("Найкраще працює в Google Chrome.");
   await page.getByRole("combobox").selectOption("en");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByRole("heading", { name: "Ball 60", exact: true })).toBeVisible();
+  await expect(page.locator(".ball-controls > :last-child")).toHaveText("Works best in Google Chrome.");
 });
 
 test("manual choice works with blocked storage", async ({ page }) => {

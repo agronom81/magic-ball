@@ -246,6 +246,7 @@ export function BallApp() {
             {copy.reset}
           </button>
         )}
+        <p className="ball-hint">{copy.browserHint}</p>
       </div>
     </main>
   );
