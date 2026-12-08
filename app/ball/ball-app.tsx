@@ -53,7 +53,7 @@ export function BallApp() {
   const locale = manualLocale ?? browserLocale;
   const copy = messages[locale];
   const [session, dispatch] = useReducer(transition, initialSession);
-  const { phase, question, answer, rollId } = session;
+  const { phase, question, answer, rollId, physicalShake } = session;
   const text = answer === null ? "" : answerText(answer, locale);
   const questionInput = useRef<HTMLInputElement>(null);
   const reducedMotion = useSyncExternalStore(
@@ -64,12 +64,13 @@ export function BallApp() {
   const motionPermission = useRef<ReturnType<typeof requestMotionPermission>>(null);
   const [motionAvailable, setMotionAvailable] = useState(false);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
+  const [speaking, setSpeaking] = useState(false);
   const [voiceError, setVoiceError] = useState<"denied" | "error">();
   const activeVoice = useRef<{ locale: Locale; session?: VoiceSession } | null>(null);
   const vibratedRoll = useRef(0);
 
-  const shake = useCallback(() => {
-    dispatch({ type: "shake", random: Math.random() });
+  const shake = useCallback((physical = false) => {
+    dispatch({ type: "shake", random: Math.random(), physical });
   }, []);
 
   const stopVoice = useCallback(() => {
@@ -100,7 +101,7 @@ export function BallApp() {
     if (phase !== "ready") return;
     let active = true;
     let sampleTimer: number | undefined;
-    const detectShake = createShakeDetector(shake);
+    const detectShake = createShakeDetector(() => shake(true));
 
     function onMotion(event: DeviceMotionEvent) {
       if (detectShake(event) && sampleTimer !== undefined) {
@@ -169,10 +170,14 @@ export function BallApp() {
       onAnalyser(node) {
         if (activeVoice.current === current) setAnalyser(node);
       },
+      onSpeechActivity(speaking) {
+        if (activeVoice.current === current) setSpeaking(speaking);
+      },
       onEnd(reason) {
         if (activeVoice.current !== current) return;
         activeVoice.current = null;
         setAnalyser(null);
+        setSpeaking(false);
         if (reason === "denied") setVoiceError("denied");
         if (reason === "error" || reason === "unavailable") setVoiceError("error");
         dispatch({ type: "voice-end" });
@@ -192,7 +197,8 @@ export function BallApp() {
       </header>
 
       <BallView phase={phase} rollId={rollId} answerText={text} isEasterEgg={answer === "easter-egg"}
-        faceIndex={typeof answer === "number" ? answer : 0} reducedMotion={reducedMotion} onReveal={reveal} />
+        faceIndex={typeof answer === "number" ? answer : 0} physicalShake={physicalShake}
+        reducedMotion={reducedMotion} onReveal={reveal} />
 
       <div className="ball-controls">
         <form className="question-form" onSubmit={(event) => {
@@ -223,7 +229,7 @@ export function BallApp() {
         {hasVoice && (phase === "idle" || phase === "ready" || phase === "listening") && (
           <p className="ball-hint" id="mic-hint">{copy.micHint}</p>
         )}
-        {phase === "listening" && analyser && <Waveform analyser={analyser} />}
+        {phase === "listening" && <Waveform analyser={analyser} speaking={speaking} reducedMotion={reducedMotion} />}
         <p className="ball-status" role="status" aria-atomic="true">
           {phase === "idle" && voiceError && (voiceError === "denied" ? copy.micDenied : copy.micError)}
           {phase === "listening" && copy.listening}

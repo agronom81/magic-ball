@@ -7,15 +7,17 @@ export type Session = {
   question: string;
   answer: AnswerId | null;
   rollId: number;
+  physicalShake: boolean;
 };
 
 export type SessionEvent =
   | { type: "edit" | "voice-partial" | "voice-final"; text: string }
   | { type: "voice-start" | "voice-end" | "reset" }
-  | { type: "submit" | "shake"; random: number }
+  | { type: "submit"; random: number }
+  | { type: "shake"; random: number; physical?: boolean }
   | { type: "reveal"; rollId: number };
 
-export const initialSession: Session = { phase: "idle", question: "", answer: null, rollId: 0 };
+export const initialSession: Session = { phase: "idle", question: "", answer: null, rollId: 0, physicalShake: false };
 
 export function transition(state: Session, event: SessionEvent): Session {
   switch (event.type) {
@@ -45,6 +47,7 @@ export function transition(state: Session, event: SessionEvent): Session {
         phase: "rolling",
         answer: chooseAnswer(kind, () => event.random),
         rollId: state.rollId + 1,
+        physicalShake: event.type === "shake" && event.physical === true,
       };
     }
     case "reveal":

@@ -9,6 +9,7 @@ export type VoiceCallbacks = {
   onFinal(text: string): void;
   onEnd(reason: VoiceEnd): void;
   onAnalyser(node: AnalyserNode | null): void;
+  onSpeechActivity(speaking: boolean): void;
 };
 
 export type VoiceSession = { abort(): void };
@@ -21,6 +22,8 @@ type Recognition = {
   onresult: ((event: { resultIndex: number; results: ArrayLike<SpeechResult> }) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
+  onspeechstart: (() => void) | null;
+  onspeechend: (() => void) | null;
   start(): void;
   abort(): void;
 };
@@ -73,6 +76,8 @@ export function startVoice(language: SpeechLanguage, callbacks: VoiceCallbacks):
       recognition.onresult = null;
       recognition.onerror = null;
       recognition.onend = null;
+      recognition.onspeechstart = null;
+      recognition.onspeechend = null;
       if (abortRecognition) {
         try {
           recognition.abort();
@@ -86,6 +91,8 @@ export function startVoice(language: SpeechLanguage, callbacks: VoiceCallbacks):
   }
 
   async function startWaveform() {
+    // Android's speech service can lose mic input when a parallel audio capture starts.
+    if (/\bAndroid\b/i.test(navigator.userAgent)) return;
     const Audio = window.AudioContext ?? (window as VoiceWindow).webkitAudioContext;
     if (!Audio || !navigator.mediaDevices?.getUserMedia) return;
     try {
@@ -117,6 +124,8 @@ export function startVoice(language: SpeechLanguage, callbacks: VoiceCallbacks):
     recognition.lang = language;
     recognition.interimResults = true;
     recognition.continuous = false;
+    recognition.onspeechstart = () => callbacks.onSpeechActivity(true);
+    recognition.onspeechend = () => callbacks.onSpeechActivity(false);
     recognition.onresult = ({ resultIndex, results }) => {
       if (!active) return;
       const interim: string[] = [];

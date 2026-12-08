@@ -4,17 +4,19 @@ import type { BallScene, SceneFrame } from "./scene";
 
 type BallViewProps = Pick<SceneFrame, "phase" | "rollId" | "answerText" | "isEasterEgg"> & {
   faceIndex: number;
+  physicalShake: boolean;
   reducedMotion: boolean;
   onReveal(rollId: number): void;
 };
 
 export function BallView({
-  phase, rollId, answerText, isEasterEgg, faceIndex, reducedMotion, onReveal,
+  phase, rollId, answerText, isEasterEgg, faceIndex, physicalShake, reducedMotion, onReveal,
 }: BallViewProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<BallScene | null>(null);
   const [renderer, setRenderer] = useState<"pending" | "3d" | "fallback">("pending");
   const rollStart = useRef({ id: 0, time: 0, startedInFallback: false });
+  const bouncing = phase === "rolling" && physicalShake && !reducedMotion;
 
   useEffect(() => {
     const element = canvas.current;
@@ -53,7 +55,7 @@ export function BallView({
     }
     let frame = 0;
     function draw(now: number) {
-      const instant = reducedMotion || (renderer === "fallback" && !rollStart.current.startedInFallback);
+      const instant = reducedMotion || (!bouncing && renderer === "fallback" && !rollStart.current.startedInFallback);
       const duration = renderer === "3d" ? 2450 : 1150;
       const elapsed = now - rollStart.current.time;
       const progress = instant ? 1 : Math.min(1, elapsed / duration);
@@ -66,7 +68,7 @@ export function BallView({
         scene.current = null;
         failedScene?.dispose();
         setRenderer("fallback");
-        if (rolling) onReveal(rollId);
+        if (rolling && !bouncing) onReveal(rollId);
         return;
       }
       if (rolling && progress >= 1) onReveal(rollId);
@@ -75,10 +77,10 @@ export function BallView({
 
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [phase, rollId, answerText, isEasterEgg, faceIndex, reducedMotion, onReveal, renderer]);
+  }, [phase, rollId, answerText, isEasterEgg, faceIndex, bouncing, reducedMotion, onReveal, renderer]);
 
   return (
-    <div className="ball-stage" data-renderer={renderer === "3d" ? "3d" : "2d"}>
+    <div className="ball-stage" data-renderer={renderer === "3d" ? "3d" : "2d"} data-bouncing={bouncing || undefined}>
       {renderer !== "3d" && <Ball2D phase={phase} answerText={answerText} isEasterEgg={isEasterEgg} />}
       <canvas className="ball-canvas" ref={canvas} aria-hidden="true" />
     </div>
