@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test.use({ locale: "en-US", reducedMotion: "reduce" });
 
-test("plays the text flow with a keyboard and resets focus", async ({ page }) => {
+test("plays the text flow with a keyboard and leaves the field unfocused on reset", async ({ page }) => {
   await page.goto("/");
   const input = page.getByRole("textbox", { name: "Type your question" });
   const status = page.getByRole("status");
@@ -17,7 +17,7 @@ test("plays the text flow with a keyboard and resets focus", async ({ page }) =>
   await expect(page.getByRole("status").filter({ hasText: "Yes or no questions only" })).toHaveCount(1);
   await page.getByRole("button", { name: "New question" }).press("Enter");
   await expect(input).toBeEmpty();
-  await expect(input).toBeFocused();
+  await expect(input).not.toBeFocused();
   await expect(status).toBeEmpty();
 });
 

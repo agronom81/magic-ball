@@ -154,6 +154,7 @@ export function BallApp() {
 
   function beginVoice() {
     if (activeVoice.current) return;
+    questionInput.current?.blur();
     motionPermission.current = requestMotionPermission();
     setMotionAvailable(false);
     const current: { locale: Locale; session?: VoiceSession } = { locale };
@@ -239,8 +240,8 @@ export function BallApp() {
         </p>
         {phase === "revealed" && (
           <button type="button" onClick={() => {
+            questionInput.current?.blur();
             dispatch({ type: "reset" });
-            questionInput.current?.focus();
           }}>
             {copy.reset}
           </button>

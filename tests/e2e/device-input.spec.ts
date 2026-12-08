@@ -95,6 +95,20 @@ test.describe("Chrome on Android", () => {
     userAgent: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Mobile Safari/537.36",
   });
 
+  test("dictates without keeping or restoring focus on the text field", async ({ page }) => {
+    await page.goto("/");
+    const input = page.getByRole("textbox");
+    await input.focus();
+    // Models activating the voice control on a touch browser that does not focus buttons.
+    await page.getByRole("button", { name: "Сказати вголос" }).dispatchEvent("click");
+    const status = page.getByRole("status");
+    await expect(status).toHaveText("Слухаю…");
+    await expect(input).not.toBeFocused();
+    await transcript(page, "Траса 60?", true);
+    await expect(input).toHaveValue("Траса 60?");
+    await expect(input).not.toBeFocused();
+  });
+
   test("transcribes a spoken question and reveals the answer on shake", async ({ page }) => {
     await page.goto("/");
     await page.evaluate(() => {
