@@ -248,6 +248,10 @@ export function BallApp() {
         )}
         <p className="ball-hint">{copy.browserHint}</p>
       </div>
+      <section className="ball-guide" aria-labelledby="ball-guide-heading">
+        <h2 id="ball-guide-heading">{copy.guideHeading}</h2>
+        <p className="ball-hint">{copy.guideText}</p>
+      </section>
     </main>
   );
 }
